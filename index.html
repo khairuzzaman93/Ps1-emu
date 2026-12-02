@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0b0f19" />
-  <title>ePSXe Web Edition — PS1 Browser Emulator (v1.4.0)</title>
+  <title>ePSXe Web Edition — PS1 Browser Emulator (v1.4.2)</title>
 
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -108,7 +108,7 @@
               PSX WASM
             </span>
             <span id="app-version-badge" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-ps-surface text-slate-300 border border-ps-border">
-              v1.4.0
+              v1.4.2
             </span>
           </div>
           <p class="text-xs text-slate-400">PlayStation 1 Browser &amp; Mobile Emulator</p>
@@ -301,7 +301,7 @@
       <div class="flex items-center gap-2">
         <span>Powered by EmulatorJS</span>
         <span>•</span>
-        <span id="footer-version-text" class="font-mono text-slate-400">v1.4.0</span>
+        <span id="footer-version-text" class="font-mono text-slate-400">v1.4.2</span>
       </div>
     </footer>
   </div>
@@ -552,7 +552,7 @@
   <!-- ===================================================================== -->
   <script>
     (function () {
-      const APP_VERSION = 'v1.4.0';
+      const APP_VERSION = 'v1.4.2';
 
       // Sync version indicators
       const appVersionBadge = document.getElementById('app-version-badge');
@@ -1524,7 +1524,7 @@
       });
 
       // Boot PlayStation / Initialize EmulatorJS
-      launchBtn.addEventListener('click', () => {
+      launchBtn.addEventListener('click', async () => {
         if (!selectedGameFile) {
           showStatus('error', 'Please select a PS1 game file before booting.');
           return;
@@ -1544,9 +1544,13 @@
           if (gameObjectUrl) URL.revokeObjectURL(gameObjectUrl);
           if (biosObjectUrl) URL.revokeObjectURL(biosObjectUrl);
 
-          gameObjectUrl = URL.createObjectURL(selectedGameFile);
+          // Materialize in-memory Blobs so iOS/iPadOS Safari never fails XHR on IndexedDB-backed File handles
+          const gameBuffer = await selectedGameFile.arrayBuffer();
+          gameObjectUrl = URL.createObjectURL(new Blob([gameBuffer], { type: 'application/octet-stream' }));
+
           if (selectedBiosFile) {
-            biosObjectUrl = URL.createObjectURL(selectedBiosFile);
+            const biosBuffer = await selectedBiosFile.arrayBuffer();
+            biosObjectUrl = URL.createObjectURL(new Blob([biosBuffer], { type: 'application/octet-stream' }));
           }
 
           // Clean game title for display & save database key
@@ -1614,19 +1618,17 @@
           script.async = true;
           script.onload = function () {
             bootStatusTitle.textContent = 'Initializing PSX WebAssembly & Disc...';
-            bootStatusDetail.textContent = 'Decompressing disc / mounting BIOS. Large ZIP files on iPad Safari may take 10–20 seconds.';
-            // Watch for EmulatorJS injecting its canvas/UI inside #game
+            bootStatusDetail.textContent = 'Decompressing disc / mounting BIOS. Large ZIP files on iPad Safari may take 10–30 seconds.';
+            // Auto-hide our custom overlay as soon as EmulatorJS renders its own UI/progress bar inside #game
+            const gameEl = document.getElementById('game');
             const observer = new MutationObserver(() => {
-              const hasCanvas = document.querySelector('#game canvas, #game .ejs_parent');
-              if (hasCanvas) {
+              if (gameEl && gameEl.children.length > 0) {
                 observer.disconnect();
-                setTimeout(() => {
-                  coreLoadingOverlay.classList.add('opacity-0');
-                  setTimeout(() => coreLoadingOverlay.classList.add('hidden'), 350);
-                }, 800);
+                coreLoadingOverlay.classList.add('opacity-0');
+                setTimeout(() => coreLoadingOverlay.classList.add('hidden'), 300);
               }
             });
-            observer.observe(document.getElementById('game'), { childList: true, subtree: true });
+            observer.observe(gameEl, { childList: true, subtree: true });
           };
           script.onerror = function () {
             emulatorView.classList.add('hidden');
