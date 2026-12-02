@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>ePSXe Web Edition — PS1 Browser Emulator (v1.4.0)</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            ps: {
+              dark: '#0b0f19',
+              card: '#131926',
+              surface: '#1b2336',
+              border: '#28334d',
+              blue: '#006FCD',
+              bright: '#3B82F6',
+              triangle: '#34D399',
+              circle: '#F87171',
+              cross: '#60A5FA',
+              square: '#F472B6',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom subtle grid and PlayStation metallic sheen */
+    body {
+      background-color: #0b0f19;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(0, 111, 205, 0.16) 0%, transparent 55%),
+        linear-gradient(to bottom, rgba(19, 25, 38, 0.8), rgba(11, 15, 25, 1));
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full viewport height fix for mobile Safari/Chrome address bar */
+    .h-dvh-screen {
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* Classic PS power LED glow */
+    .led-glow {
+      box-shadow: 0 0 10px #10b981, 0 0 20px rgba(16, 185, 129, 0.5);
+    }
+
+    /* Drag-over highlight */
+    .drop-active {
+      border-color: #3B82F6 !important;
+      background-color: rgba(59, 130, 246, 0.12) !important;
+      transform: scale(1.01);
+    }
+
+    /* Ensure EmulatorJS fills its parent cleanly without overflow */
+    #game {
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+    }
+  </style>
+</head>
+<body class="text-slate-100 font-sans antialiased selection:bg-ps-blue selection:text-white">
+
+  <!-- ===================================================================== -->
+  <!-- 1. LAUNCHER SCREEN (Visible prior to booting disc)                    -->
+  <!-- ===================================================================== -->
+  <div id="launcher-view" class="min-h-screen flex flex-col justify-between max-w-2xl mx-auto px-4 py-5 sm:py-8">
+
+    <!-- Header / Branding -->
+    <header class="flex items-center justify-between gap-3 pb-4 border-b border-ps-border/80">
+      <div class="flex items-center gap-3">
+        <!-- Classic PS-inspired Emblem SVG -->
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-ps-blue to-blue-800 border border-blue-400/30 flex items-center justify-center shadow-lg shadow-blue-950/60 shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" class="opacity-30" />
+            <polygon points="12 6 16 13 8 13" class="text-ps-triangle" stroke="currentColor" />
+            <line x1="8" y1="17" x2="16" y2="17" class="text-ps-cross" stroke="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">ePSXe <span class="text-ps-bright font-semibold">Web Edition</span></h1>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 led-glow"></span>
+              PSX WASM
+            </span>
+            <span id="app-version-badge" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-ps-surface text-slate-300 border border-ps-border">
+              v1.4.0
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">PlayStation 1 Browser &amp; Mobile Emulator</p>
+        </div>
+      </div>
+
+      <!-- Mobile & Controller Guide Button -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="open-cheats-btn" type="button" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ps-blue/20 hover:bg-ps-blue/30 active:scale-95 border border-ps-blue/40 text-xs font-semibold text-blue-200 transition">
+          <svg class="w-4 h-4 text-ps-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Cheats</span>
+          <span id="launcher-cheat-badge" class="hidden px-1.5 py-0.2 rounded-full bg-ps-bright text-white text-[10px] font-mono font-bold">0</span>
+        </button>
+
+        <button id="open-tips-btn" type="button" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ps-surface hover:bg-slate-800 active:scale-95 border border-ps-border text-xs font-medium text-slate-200 transition">
+          <svg class="w-4 h-4 text-ps-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          <span class="hidden sm:inline">Mobile Tips</span>
+          <span class="sm:hidden">Guide</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Configuration Cards -->
+    <main class="my-5 space-y-4">
+
+      <!-- Inline Alert / Feedback Banner -->
+      <div id="status-banner" class="hidden rounded-xl p-3.5 text-xs sm:text-sm border flex items-start gap-2.5 transition-all">
+        <svg id="status-icon" class="w-5 h-5 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <div id="status-message" class="leading-relaxed"></div>
+      </div>
+
+      <!-- STEP 1: Select PS1 Game Disc -->
+      <section class="rounded-2xl bg-ps-card border border-ps-border p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-ps-blue/20 text-ps-bright border border-ps-blue/40 text-xs font-bold flex items-center justify-center">1</span>
+            <h2 class="text-sm sm:text-base font-bold text-white">Select Game Disc Image</h2>
+          </div>
+          <span class="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/20">Required</span>
+        </div>
+
+        <!-- Touch & Drag Dropzone -->
+        <label id="game-dropzone" for="game-file-input" class="block cursor-pointer rounded-xl border-2 border-dashed border-ps-border hover:border-ps-bright bg-ps-surface/60 p-5 text-center transition-all active:scale-[0.99]">
+          <input id="game-file-input" type="file" accept=".bin,.cue,.iso,.chd,.pbp,.img,.zip,.7z" class="hidden" />
+
+          <div id="game-empty-state" class="space-y-2">
+            <div class="w-12 h-12 mx-auto rounded-full bg-ps-blue/15 border border-ps-blue/30 flex items-center justify-center text-ps-bright">
+              <!-- Optical Disc SVG -->
+              <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="2.5" />
+                <path stroke-linecap="round" d="M12 3v3m0 12v3" class="opacity-50" />
+              </svg>
+            </div>
+            <div class="text-sm font-semibold text-white">Tap to Browse or Drop PS1 Disc</div>
+            <p class="text-xs text-slate-400 max-w-sm mx-auto">
+              Supports <span class="font-mono text-slate-300">.chd</span>, <span class="font-mono text-slate-300">.pbp</span>, <span class="font-mono text-slate-300">.iso</span>, <span class="font-mono text-slate-300">.bin</span>, <span class="font-mono text-slate-300">.img</span>, <span class="font-mono text-slate-300">.zip</span>
+            </p>
+          </div>
+
+          <!-- Selected File Info -->
+          <div id="game-selected-state" class="hidden text-left">
+            <div class="flex items-center justify-between gap-3 bg-ps-dark/90 p-3.5 rounded-xl border border-emerald-500/30">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <p id="game-file-name" class="text-sm font-semibold text-white truncate">game.chd</p>
+                    <span id="game-saved-badge" class="hidden px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[10px] font-semibold shrink-0">Saved</span>
+                  </div>
+                  <p id="game-file-meta" class="text-xs font-mono text-emerald-400">0.0 MB • Ready to boot</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs font-medium text-ps-bright underline">Change</span>
+                <button id="clear-game-btn" type="button" class="hidden px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-[11px] font-medium transition" title="Remove saved disc from browser">
+                  Clear
+                </button>
+              </div>
+            </div>
+          </div>
+        </label>
+
+        <!-- Format Recommendation Hint -->
+        <p class="mt-2.5 text-[11px] text-slate-400 flex items-center gap-1.5">
+          <span class="text-ps-bright font-bold">TIP:</span>
+          Single-file <span class="font-mono text-slate-300">.chd</span> or <span class="font-mono text-slate-300">.pbp</span> images load fastest and use minimal phone RAM.
+        </p>
+      </section>
+
+      <!-- STEP 2: Select PS1 BIOS (Optional) -->
+      <section class="rounded-2xl bg-ps-card border border-ps-border p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-slate-700/60 text-slate-300 border border-slate-600/50 text-xs font-bold flex items-center justify-center">2</span>
+            <h2 class="text-sm sm:text-base font-bold text-white">PlayStation BIOS File</h2>
+          </div>
+          <span class="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Optional</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-ps-surface/60 p-3.5 rounded-xl border border-ps-border">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <p id="bios-status-title" class="text-xs sm:text-sm font-medium text-slate-200 truncate">Using Built-in HLE BIOS</p>
+              <span id="bios-saved-badge" class="hidden px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-[10px] font-semibold shrink-0">Saved</span>
+            </div>
+            <p id="bios-status-sub" class="text-[11px] text-slate-400 mt-0.5">Works out-of-the-box, or load <span class="font-mono text-slate-300">scph1001.bin</span> / <span class="font-mono text-slate-300">scph5501.bin</span> once to save it locally in your browser.</p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="bios-file-input" class="cursor-pointer px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-600/60 text-xs font-semibold text-white transition text-center">
+              Select BIOS
+            </label>
+            <button id="clear-bios-btn" type="button" class="hidden px-2.5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-medium transition" title="Remove saved BIOS from browser">
+              Clear
+            </button>
+            <input id="bios-file-input" type="file" accept=".bin,.rom" class="hidden" />
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: Core & Display Options -->
+      <section class="rounded-2xl bg-ps-card border border-ps-border p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="w-6 h-6 rounded-lg bg-slate-700/60 text-slate-300 border border-slate-600/50 text-xs font-bold flex items-center justify-center">3</span>
+          <h2 class="text-sm sm:text-base font-bold text-white">Emulator &amp; Display Preferences</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Visual Shader / Smoothing Option -->
+          <div class="p-3 rounded-xl bg-ps-surface/60 border border-ps-border flex items-center justify-between gap-2">
+            <div>
+              <label for="shader-select" class="block text-xs font-semibold text-slate-200">Display Filter</label>
+              <span class="text-[11px] text-slate-400">Screen rendering style</span>
+            </div>
+            <select id="shader-select" class="bg-ps-dark border border-ps-border rounded-lg px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-ps-bright">
+              <option value="">Crisp Native (Default)</option>
+              <option value="crt-easymode.glslp">Classic CRT Scanlines</option>
+              <option value="2xScaleHQ.glslp">Smooth 2x HQ</option>
+            </select>
+          </div>
+
+          <!-- Fast-Forward / Performance Mode -->
+          <div class="p-3 rounded-xl bg-ps-surface/60 border border-ps-border flex items-center justify-between gap-2">
+            <div>
+              <span class="block text-xs font-semibold text-slate-200">Touch &amp; Gamepad</span>
+              <span class="text-[11px] text-slate-400">Auto-detected on launch</span>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-ps-blue/15 text-ps-bright border border-ps-blue/30 text-[11px] font-mono font-semibold">
+              DualShock
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Primary Launch Button -->
+      <div class="pt-1">
+        <button id="launch-btn" type="button" disabled
+          class="w-full py-4 px-6 rounded-2xl font-bold text-base tracking-wide flex items-center justify-center gap-3 transition-all shadow-lg
+                 disabled:bg-slate-800 disabled:text-slate-500 disabled:border disabled:border-slate-700 disabled:cursor-not-allowed disabled:shadow-none
+                 enabled:bg-gradient-to-r enabled:from-ps-blue enabled:to-blue-600 enabled:hover:from-blue-600 enabled:hover:to-blue-500 enabled:text-white enabled:active:scale-[0.99] enabled:shadow-blue-900/50">
+          <!-- Power Icon -->
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+          </svg>
+          <span id="launch-btn-text">Select a Game Disc to Boot</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Footer with Classic PS Button Symbols & Version -->
+    <footer class="pt-4 border-t border-ps-border/60 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div class="flex items-center gap-3 font-mono">
+        <span class="text-ps-triangle">△</span>
+        <span class="text-ps-circle">○</span>
+        <span class="text-ps-cross">✕</span>
+        <span class="text-ps-square">□</span>
+        <span class="text-slate-400">Runs 100% locally in your browser</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span>Powered by EmulatorJS</span>
+        <span>•</span>
+        <span id="footer-version-text" class="font-mono text-slate-400">v1.4.0</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. FULL-SCREEN EMULATOR VIEW (Shown when game is active)              -->
+  <!-- ===================================================================== -->
+  <div id="emulator-view" class="hidden fixed inset-0 z-40 bg-black flex flex-col h-dvh-screen">
+    <!-- Top Control Bar -->
+    <div class="px-3 py-2 bg-ps-dark/95 border-b border-ps-border flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 led-glow shrink-0"></span>
+        <span id="active-game-title" class="text-xs sm:text-sm font-semibold text-white truncate">PlayStation Disc</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="emu-cheats-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-ps-blue/25 hover:bg-ps-blue/40 border border-ps-blue/50 text-[11px] font-semibold text-blue-200 transition flex items-center gap-1">
+          <svg class="w-3.5 h-3.5 text-ps-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Cheats</span>
+        </button>
+        <button id="emu-tips-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-ps-surface hover:bg-slate-800 border border-ps-border text-[11px] font-medium text-slate-300 transition">
+          Help / Saves
+        </button>
+        <button id="reset-game-btn" type="button" class="px-2.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-[11px] font-semibold text-red-300 transition flex items-center gap-1">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">Eject / New Game</span>
+          <span class="sm:hidden">Eject</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- EmulatorJS Mount Container -->
+    <div class="relative flex-1 w-full bg-black overflow-hidden">
+      <div id="game"></div>
+
+      <!-- Loading Overlay while Wasm Core Downloads -->
+      <div id="core-loading-overlay" class="absolute inset-0 bg-ps-dark/95 flex flex-col items-center justify-center p-6 text-center z-10 transition-opacity duration-300">
+        <div class="w-12 h-12 rounded-full border-4 border-ps-blue/30 border-t-ps-bright animate-spin mb-4"></div>
+        <h3 id="boot-status-title" class="text-base font-bold text-white mb-1">Booting PlayStation Core...</h3>
+        <p id="boot-status-detail" class="text-xs text-slate-400 max-w-sm">Fetching PCSX ReARMed WebAssembly engine from EmulatorJS CDN...</p>
+        <div id="boot-iframe-warning" class="hidden mt-4 max-w-md p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-left text-xs text-amber-200 space-y-1.5">
+          <p class="font-bold">⚠️ Sandboxed Embed Detected (e.g., Google Sites)</p>
+          <p class="text-amber-100/80">Embedded frames on Google Sites often block WebAssembly cores or <code class="font-mono">blob:</code> disc images. If the screen stays black, host this HTML file on <strong>GitHub Pages / Netlify</strong> or open it directly in Safari.</p>
+        </div>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <button id="dismiss-overlay-btn" type="button" class="px-3 py-1.5 rounded-lg bg-ps-surface hover:bg-slate-800 border border-ps-border text-xs text-slate-300">
+            Hide Overlay
+          </button>
+          <button id="retry-hle-btn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-ps-blue/25 hover:bg-ps-blue/40 border border-ps-blue/50 text-xs font-semibold text-blue-200">
+            Retry with Built-in HLE BIOS
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. MOBILE & CONTROLLER TIPS MODAL                                     -->
+  <!-- ===================================================================== -->
+  <div id="tips-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-lg bg-ps-card border-t sm:border border-ps-border rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-ps-border">
+        <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+          <span class="text-ps-bright">●</span> Mobile &amp; Emulator Guide
+        </h3>
+        <button id="close-tips-btn" type="button" class="p-2 rounded-xl bg-ps-surface hover:bg-slate-800 text-slate-300">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mt-4 space-y-3.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div class="p-3 rounded-xl bg-ps-surface/70 border border-ps-border">
+          <h4 class="font-bold text-white mb-1">1. Rotate to Landscape Mode</h4>
+          <p class="text-slate-400 text-xs">Turn your phone sideways for a larger screen and comfortable virtual thumbsticks &amp; shoulder buttons (L1/L2/R1/R2).</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-ps-surface/70 border border-ps-border">
+          <h4 class="font-bold text-white mb-1">2. Back Up Your Save States</h4>
+          <p class="text-slate-400 text-xs">Tap the on-screen <strong>Gear / Menu icon</strong> inside the emulator to save/load states. Use <strong>Export Save State</strong> to download a <code class="text-slate-200">.state</code> file so phone cache cleanups never erase your progress.</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-ps-surface/70 border border-ps-border">
+          <h4 class="font-bold text-white mb-1">3. iPhone / iOS Safari Audio &amp; Fullscreen</h4>
+          <p class="text-slate-400 text-xs">iOS requires a screen tap to unlock game sound. For full-screen play without the Safari bar, tap <strong>Share → Add to Home Screen</strong>.</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-ps-surface/70 border border-ps-border">
+          <h4 class="font-bold text-white mb-1">4. Bluetooth Controllers Supported</h4>
+          <p class="text-slate-400 text-xs">Pair a PS4, PS5, Xbox, or Backbone/Gamesir controller via Bluetooth—the browser detects it automatically once you press a button.</p>
+        </div>
+      </div>
+
+      <button id="got-it-tips-btn" type="button" class="mt-5 w-full py-3 rounded-xl bg-ps-blue hover:bg-blue-600 text-white font-semibold text-sm transition">
+        Got It
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. CHEAT CODE QUICK-LOADER & MANAGER MODAL                            -->
+  <!-- ===================================================================== -->
+  <div id="cheats-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-2xl bg-ps-card border-t sm:border border-ps-border rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-ps-border flex items-center justify-between gap-3 shrink-0 bg-ps-dark/60">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h3 class="text-base sm:text-lg font-bold text-white">GameShark Cheat Manager</h3>
+            <span class="px-2 py-0.5 rounded bg-ps-blue/20 border border-ps-blue/40 text-ps-bright font-mono text-[10px] font-semibold">PSX HEX</span>
+          </div>
+          <p id="cheat-profile-label" class="text-xs text-slate-400 truncate mt-0.5">Profile: Default / Global Cheat List</p>
+        </div>
+        <button id="close-cheats-btn" type="button" class="p-2 rounded-xl bg-ps-surface hover:bg-slate-800 text-slate-300 shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+
+        <!-- Inline Toast inside Cheat Modal -->
+        <div id="cheat-toast" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium border"></div>
+
+        <!-- Built-in PS1 Cheat Library Presets -->
+        <div class="p-4 rounded-2xl bg-ps-dark/90 border border-ps-border space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                </svg>
+                Built-in PS1 Cheat Library (NTSC-U)
+              </h4>
+              <p class="text-[11px] text-slate-400 mt-0.5">Pick a popular classic to add verified GameShark codes to your active list.</p>
+            </div>
+            <button id="add-all-preset-btn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition shrink-0">
+              + Add All for Game
+            </button>
+          </div>
+
+          <select id="preset-game-select" class="w-full px-3 py-2 rounded-xl bg-ps-surface border border-ps-border text-xs sm:text-sm font-medium text-white focus:outline-none focus:border-ps-bright">
+            <!-- Populated dynamically via JS -->
+          </select>
+
+          <div id="preset-cheats-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- Preset cheat cards populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Add / Edit Cheat Form -->
+        <form id="cheat-form" class="p-4 rounded-2xl bg-ps-surface/70 border border-ps-border space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 id="cheat-form-title" class="text-xs font-bold uppercase tracking-wider text-ps-bright">Add New Cheat Code</h4>
+            <button id="cancel-edit-cheat-btn" type="button" class="hidden text-xs text-slate-400 hover:text-white underline">Cancel Edit</button>
+          </div>
+
+          <div>
+            <label for="cheat-name-input" class="block text-xs font-semibold text-slate-200 mb-1">Cheat Description</label>
+            <input id="cheat-name-input" type="text" placeholder="e.g., Infinite Health / Max Gil" maxlength="60"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-ps-dark border border-ps-border text-sm text-white placeholder-slate-500 focus:outline-none focus:border-ps-bright" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="cheat-code-input" class="text-xs font-semibold text-slate-200">GameShark Code(s)</label>
+              <span id="cheat-format-badge" class="text-[11px] font-mono text-slate-400">Format: XXXXXXXX YYYY</span>
+            </div>
+            <textarea id="cheat-code-input" rows="3" placeholder="8009A4B2 03E7&#10;8009A4B4 03E7"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-ps-dark border border-ps-border font-mono text-xs sm:text-sm text-emerald-300 placeholder-slate-600 focus:outline-none focus:border-ps-bright uppercase"></textarea>
+            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span>Multi-line codes auto-join with <code class="text-slate-200">+</code> for EmulatorJS.</span>
+              <button id="copy-formatted-btn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/60 font-medium transition">
+                <svg class="w-3.5 h-3.5 text-ps-bright" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span id="copy-formatted-label">Copy Formatted</span>
+              </button>
+            </div>
+          </div>
+
+          <button id="save-cheat-btn" type="submit" class="w-full py-2.5 px-4 rounded-xl bg-ps-blue hover:bg-blue-600 active:scale-[0.99] text-white font-semibold text-xs sm:text-sm transition shadow-md">
+            Save Cheat to Profile
+          </button>
+        </form>
+
+        <!-- Saved Cheats List -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Saved Cheats (<span id="saved-cheats-count">0</span>)
+            </h4>
+            <div class="flex items-center gap-1.5">
+              <button id="export-cheats-btn" type="button" class="px-2.5 py-1 rounded-lg bg-ps-surface hover:bg-slate-800 border border-ps-border text-[11px] font-medium text-slate-300 transition">
+                Export JSON
+              </button>
+              <label for="import-cheats-input" class="cursor-pointer px-2.5 py-1 rounded-lg bg-ps-surface hover:bg-slate-800 border border-ps-border text-[11px] font-medium text-slate-300 transition">
+                Import JSON
+              </label>
+              <input id="import-cheats-input" type="file" accept=".json,application/json" class="hidden" />
+            </div>
+          </div>
+
+          <div id="saved-cheats-list" class="space-y-2">
+            <!-- Dynamically populated cheat rows -->
+          </div>
+        </div>
+
+        <!-- 3-Step Activation & Format Reference Guide -->
+        <div class="p-4 rounded-2xl bg-ps-dark/90 border border-ps-border space-y-3">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            How to Activate in Emulator
+          </h4>
+          <ol class="space-y-1.5 text-xs text-slate-300 list-decimal list-inside">
+            <li><strong>Pre-Boot Auto-Load:</strong> Enabled cheats saved here before clicking <em>Power On</em> are automatically injected into EmulatorJS.</li>
+            <li><strong>Open In-Game Toolbar:</strong> While playing, tap the screen (or move mouse) and select the <strong>Cheats</strong> icon on the bottom EmulatorJS bar.</li>
+            <li><strong>Toggle or Paste Live:</strong> Switch pre-loaded cheats <strong>ON</strong>, or tap <em>Add Cheat</em> and paste any formatted <code class="text-emerald-300 font-mono">+</code> code copied above.</li>
+          </ol>
+          <div class="pt-2 border-t border-ps-border/80 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-400">
+            <div>
+              <span class="font-semibold text-slate-200">Common PS1 Prefixes:</span>
+              <code class="text-ps-bright font-mono">80</code> (16-bit write), <code class="text-ps-bright font-mono">30</code> (8-bit write), <code class="text-ps-bright font-mono">D0</code>/<code class="text-ps-bright font-mono">E0</code> (conditionals).
+            </div>
+            <div>
+              <span class="font-semibold text-slate-200">Region Matching:</span>
+              Ensure codes match your disc region (<strong>NTSC-U</strong>, <strong>PAL</strong>, or <strong>NTSC-J</strong>) and export a Save State before enabling.
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 5. APPLICATION LOGIC & EMULATORJS LOADER                              -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      const APP_VERSION = 'v1.4.0';
+
+      // Sync version indicators
+      const appVersionBadge = document.getElementById('app-version-badge');
+      const footerVersionText = document.getElementById('footer-version-text');
+      if (appVersionBadge) appVersionBadge.textContent = APP_VERSION;
+      if (footerVersionText) footerVersionText.textContent = APP_VERSION;
+
+      // State variables
+      let selectedGameFile = null;
+      let selectedBiosFile = null;
+      let gameObjectUrl = null;
+      let biosObjectUrl = null;
+      let editingCheatId = null;
+
+      const STORAGE_KEY = 'epsxe_web_cheats_v1';
+
+      // DOM Elements
+      const launcherView = document.getElementById('launcher-view');
+      const emulatorView = document.getElementById('emulator-view');
+      const gameFileInput = document.getElementById('game-file-input');
+      const gameDropzone = document.getElementById('game-dropzone');
+      const gameEmptyState = document.getElementById('game-empty-state');
+      const gameSelectedState = document.getElementById('game-selected-state');
+      const gameFileNameEl = document.getElementById('game-file-name');
+      const gameFileMetaEl = document.getElementById('game-file-meta');
+      const gameSavedBadge = document.getElementById('game-saved-badge');
+      const clearGameBtn = document.getElementById('clear-game-btn');
+
+      const biosFileInput = document.getElementById('bios-file-input');
+      const biosStatusTitle = document.getElementById('bios-status-title');
+      const biosStatusSub = document.getElementById('bios-status-sub');
+      const biosSavedBadge = document.getElementById('bios-saved-badge');
+      const clearBiosBtn = document.getElementById('clear-bios-btn');
+
+      const statusBanner = document.getElementById('status-banner');
+      const statusMessage = document.getElementById('status-message');
+
+      const shaderSelect = document.getElementById('shader-select');
+      const launchBtn = document.getElementById('launch-btn');
+      const launchBtnText = document.getElementById('launch-btn-text');
+
+      const activeGameTitle = document.getElementById('active-game-title');
+      const coreLoadingOverlay = document.getElementById('core-loading-overlay');
+      const bootStatusTitle = document.getElementById('boot-status-title');
+      const bootStatusDetail = document.getElementById('boot-status-detail');
+      const bootIframeWarning = document.getElementById('boot-iframe-warning');
+      const dismissOverlayBtn = document.getElementById('dismiss-overlay-btn');
+      const retryHleBtn = document.getElementById('retry-hle-btn');
+      const resetGameBtn = document.getElementById('reset-game-btn');
+
+      // Tips & Cheats Modal Elements
+      const openTipsBtn = document.getElementById('open-tips-btn');
+      const emuTipsBtn = document.getElementById('emu-tips-btn');
+      const tipsModal = document.getElementById('tips-modal');
+      const closeTipsBtn = document.getElementById('close-tips-btn');
+      const gotItTipsBtn = document.getElementById('got-it-tips-btn');
+
+      const openCheatsBtn = document.getElementById('open-cheats-btn');
+      const emuCheatsBtn = document.getElementById('emu-cheats-btn');
+      const launcherCheatBadge = document.getElementById('launcher-cheat-badge');
+      const cheatsModal = document.getElementById('cheats-modal');
+      const closeCheatsBtn = document.getElementById('close-cheats-btn');
+      const cheatProfileLabel = document.getElementById('cheat-profile-label');
+      const cheatToast = document.getElementById('cheat-toast');
+      const presetGameSelect = document.getElementById('preset-game-select');
+      const presetCheatsList = document.getElementById('preset-cheats-list');
+      const addAllPresetBtn = document.getElementById('add-all-preset-btn');
+      const cheatForm = document.getElementById('cheat-form');
+      const cheatFormTitle = document.getElementById('cheat-form-title');
+      const cancelEditCheatBtn = document.getElementById('cancel-edit-cheat-btn');
+      const cheatNameInput = document.getElementById('cheat-name-input');
+      const cheatCodeInput = document.getElementById('cheat-code-input');
+      const cheatFormatBadge = document.getElementById('cheat-format-badge');
+      const copyFormattedBtn = document.getElementById('copy-formatted-btn');
+      const copyFormattedLabel = document.getElementById('copy-formatted-label');
+      const savedCheatsCount = document.getElementById('saved-cheats-count');
+      const savedCheatsList = document.getElementById('saved-cheats-list');
+      const exportCheatsBtn = document.getElementById('export-cheats-btn');
+      const importCheatsInput = document.getElementById('import-cheats-input');
+
+      dismissOverlayBtn.addEventListener('click', () => {
+        coreLoadingOverlay.classList.add('hidden');
+      });
+
+      retryHleBtn.addEventListener('click', async () => {
+        await deleteBiosFromIndexedDB();
+        window.location.reload();
+      });
+
+      // Detect if running inside a restricted cross-origin iframe (such as Google Sites)
+      const isEmbeddedIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch (e) {
+          return true;
+        }
+      })();
+
+      // Built-in Curated PS1 GameShark Library (NTSC-U / NTSC-J)
+      const PRESET_CHEAT_LIBRARY = [
+        {
+          id: 'legend_of_legaia',
+          title: 'Legend of Legaia (PS1 • NTSC-U)',
+          keywords: ['legend of legaia', 'legaia'],
+          cheats: [
+            { name: 'Max Gold (9,999,999)', code: '800845C4 967F+800845C6 0098' },
+            { name: 'Vahn: Infinite HP In Battle', code: '80084B34 270F+80084B38 270F' },
+            { name: 'Vahn: Infinite MP In Battle', code: '80084B36 03E7+80084B3A 03E7' },
+            { name: 'Vahn: Max AP (100) In Battle', code: '80084B3C 0064' },
+            { name: 'Noa: Infinite HP In Battle', code: '80084F68 270F+80084F6C 270F' },
+            { name: 'Noa: Infinite MP In Battle', code: '80084F6A 03E7+80084F6E 03E7' },
+            { name: 'Noa: Max AP (100) In Battle', code: '80084F70 0064' },
+            { name: 'Gala: Infinite HP In Battle', code: '8008539C 270F+800853A0 270F' },
+            { name: 'Gala: Infinite MP In Battle', code: '8008539E 03E7+800853A2 03E7' },
+            { name: 'Gala: Max AP (100) In Battle', code: '800853A4 0064' },
+            { name: 'Quick Level Up After Battle', code: '80084B50 FFFF+80084F84 FFFF+800853B8 FFFF' }
+          ]
+        },
+        {
+          id: 'ff7',
+          title: 'Final Fantasy VII (PS1 • NTSC-U)',
+          keywords: ['final fantasy vii', 'final fantasy 7', 'ff7', 'ffvii'],
+          cheats: [
+            { name: 'Max Gil (99,999,999)', code: '8009D260 E0FF+8009D262 05F5' },
+            { name: 'Infinite HP In Battle (Slot 1)', code: '800F83E8 270F' },
+            { name: 'Infinite MP In Battle (Slot 1)', code: '800F83EC 03E7' },
+            { name: 'Max Limit Gauge (Slot 1)', code: '800F8404 00FF' },
+            { name: 'Save Anywhere', code: '8009D2A6 0000' },
+            { name: 'No Random Battles', code: '8007173C 0000' }
+          ]
+        },
+        {
+          id: 'ff8',
+          title: 'Final Fantasy VIII (PS1 • NTSC-U)',
+          keywords: ['final fantasy viii', 'final fantasy 8', 'ff8', 'ffviii'],
+          cheats: [
+            { name: 'Max Gil (99,999,999)', code: '80077E7C E0FF+80077E7E 05F5' },
+            { name: 'Infinite HP In Battle (Slot 1)', code: '80078D60 270F' },
+            { name: 'Max SeeD Rank (A)', code: '30077E85 000A' },
+            { name: 'No Random Battles', code: '80078144 0000' },
+            { name: 'Save Anywhere', code: '80077E88 0000' }
+          ]
+        },
+        {
+          id: 'ff9',
+          title: 'Final Fantasy IX (PS1 • NTSC-U)',
+          keywords: ['final fantasy ix', 'final fantasy 9', 'ff9', 'ffix'],
+          cheats: [
+            { name: 'Max Gil (9,999,999)', code: '8008B278 967F+8008B27A 0098' },
+            { name: 'Infinite HP In Battle (Slot 1)', code: '8010B5F4 270F' },
+            { name: 'Infinite MP In Battle (Slot 1)', code: '8010B5F6 03E7' },
+            { name: 'Always Trance Mode (Slot 1)', code: '3010B617 00FF' },
+            { name: 'Instant Max AP After Battle', code: '801060D0 03E7' }
+          ]
+        },
+        {
+          id: 'fft',
+          title: 'Final Fantasy Tactics (PS1 • NTSC-U)',
+          keywords: ['final fantasy tactics', 'fft'],
+          cheats: [
+            { name: 'Max Gil (99,999,999)', code: '800577CE E0FF+800577D0 05F5' },
+            { name: 'Infinite HP In Battle (Unit 1)', code: '80192560 03E7' },
+            { name: 'Infinite MP In Battle (Unit 1)', code: '80192564 03E7' },
+            { name: 'Max JP On Action (Unit 1)', code: '8019259E 270F' }
+          ]
+        },
+        {
+          id: 'ff_origins_anthology',
+          title: 'Final Fantasy I, II, IV, V, VI (PS1 Classics • NTSC-U)',
+          keywords: ['final fantasy i', 'final fantasy ii', 'final fantasy iv', 'final fantasy v', 'final fantasy vi', 'final fantasy origins', 'final fantasy anthology', 'final fantasy chronicles', 'ff1', 'ff2', 'ff4', 'ff5', 'ff6'],
+          cheats: [
+            { name: 'FF1 Origins: Max Gil', code: '800E1B64 E0FF+800E1B66 05F5' },
+            { name: 'FF2 Origins: Max Gil', code: '800E1B68 E0FF+800E1B6A 05F5' },
+            { name: 'FF4 Chronicles: Max Gil', code: '800E7A4C E0FF+800E7A4E 05F5' },
+            { name: 'FF5 Anthology: Max Gil', code: '8002E94C E0FF+8002E94E 05F5' },
+            { name: 'FF6 Anthology: Max Gil', code: '8002F860 E0FF+8002F862 05F5' }
+          ]
+        },
+        {
+          id: 'yuyu_hakusho',
+          title: 'YuYu Hakusho: Ghost Files / Final (PS1 • NTSC-J)',
+          keywords: ['yu yu hakusho', 'yuyu hakusho', 'ghost files', 'yuyuhakusho'],
+          cheats: [
+            { name: 'Infinite Health P1 (YuYu Hakusho Final)', code: '800C4A18 00C8' },
+            { name: 'Max Spirit / Demon Energy P1', code: '800C4A1C 00C8' },
+            { name: '1-Hit KO P2 (YuYu Hakusho Final)', code: '800C4B58 0001' },
+            { name: 'Infinite Round Timer', code: '800B8210 0063' }
+          ]
+        },
+        {
+          id: 'pokemon_note',
+          title: 'Pokémon (GB/GBA Reference — No Official PS1 Release)',
+          keywords: ['pokemon', 'pokémon', 'pikachu', 'emerald', 'firered', 'red', 'blue', 'gold', 'silver', 'crystal'],
+          cheats: [
+            { name: 'Note: Official Pokémon RPGs are Game Boy / GBA (Not PS1)', code: '00000000 0000' },
+            { name: 'GB/GBC Red & Blue: Infinite Master Balls (Slot 1)', code: '0101D3D3 0163' },
+            { name: 'GB/GBC Gold & Silver: Max Money', code: '019973D5 0199' },
+            { name: 'GBA FireRed/Emerald: Infinite Rare Candies (PC)', code: '82025840 0044' }
+          ]
+        },
+        {
+          id: 'tekken3',
+          title: 'Tekken 3 (PS1 • NTSC-U)',
+          keywords: ['tekken 3', 'tekken3'],
+          cheats: [
+            { name: 'Unlock All Characters & Modes', code: '80097EF8 FFFF+80097EFA FFFF' },
+            { name: 'Infinite Health P1', code: '800A961E 0082' },
+            { name: '1-Hit KO P2', code: '800AA8D6 0001' },
+            { name: 'Infinite Round Timer', code: '800A9550 0900' }
+          ]
+        },
+        {
+          id: 're2',
+          title: 'Resident Evil 2 - Leon/Claire (PS1 • NTSC-U)',
+          keywords: ['resident evil 2', 're2', 'biohazard 2'],
+          cheats: [
+            { name: 'Infinite Health', code: '800C7E7A 00C8' },
+            { name: 'Infinite Ink Ribbons (Box Slot 1)', code: '800CCB98 FF01' },
+            { name: 'Infinite Ammo (Equipped Weapon)', code: '800CCB6C 00FF' },
+            { name: 'Zero Save Count (S-Rank)', code: '800C7E98 0000' }
+          ]
+        },
+        {
+          id: 'mgs1',
+          title: 'Metal Gear Solid (PS1 • NTSC-U)',
+          keywords: ['metal gear solid', 'mgs'],
+          cheats: [
+            { name: 'Infinite Health', code: '800B7526 03E7' },
+            { name: 'Infinite O2 (Underwater / Gas)', code: '800AE17C 03E7' },
+            { name: 'Never Reload / Infinite Ammo', code: '800AE164 0064' },
+            { name: 'Stealth Camo Equipped', code: '800B7544 0001' }
+          ]
+        },
+        {
+          id: 'sotn',
+          title: 'Castlevania: Symphony of the Night (PS1 • NTSC-U)',
+          keywords: ['castlevania', 'symphony of the night', 'sotn'],
+          cheats: [
+            { name: 'Infinite HP', code: '80097BA0 03E7' },
+            { name: 'Infinite MP', code: '80097BB0 03E7' },
+            { name: 'Infinite Hearts', code: '80097BA8 03E7' },
+            { name: 'Max Gold (999,999)', code: '80097BF0 423F+80097BF2 000F' },
+            { name: 'Max Luck (99)', code: '80097BC8 0063' }
+          ]
+        }
+      ];
+
+      // Helper: Format file size in MB
+      function formatBytes(bytes) {
+        if (!bytes) return '0 MB';
+        const mb = bytes / (1024 * 1024);
+        return mb >= 1024
+          ? (mb / 1024).toFixed(2) + ' GB'
+          : mb.toFixed(1) + ' MB';
+      }
+
+      // Helper: Show inline feedback banner
+      function showStatus(type, htmlText) {
+        statusBanner.classList.remove(
+          'hidden',
+          'bg-amber-500/10', 'border-amber-500/30', 'text-amber-200',
+          'bg-red-500/10', 'border-red-500/30', 'text-red-200',
+          'bg-blue-500/10', 'border-blue-500/30', 'text-blue-200'
+        );
+
+        if (type === 'warning') {
+          statusBanner.classList.add('bg-amber-500/10', 'border-amber-500/30', 'text-amber-200');
+        } else if (type === 'error') {
+          statusBanner.classList.add('bg-red-500/10', 'border-red-500/30', 'text-red-200');
+        } else {
+          statusBanner.classList.add('bg-blue-500/10', 'border-blue-500/30', 'text-blue-200');
+        }
+        statusMessage.innerHTML = htmlText;
+      }
+
+      function hideStatus() {
+        statusBanner.classList.add('hidden');
+      }
+
+      // ===================================================================
+      // PERSISTENT BIOS & GAME DISC STORAGE (IndexedDB)
+      // ===================================================================
+      const BIOS_DB_NAME = 'epsxe_web_storage_v1';
+      const BIOS_STORE_NAME = 'bios_files';
+      const BIOS_RECORD_KEY = 'primary_psx_bios';
+      const GAME_RECORD_KEY = 'last_psx_disc';
+
+      function openBiosDatabase() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) {
+            reject(new Error('IndexedDB not supported in this browser.'));
+            return;
+          }
+          const req = indexedDB.open(BIOS_DB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(BIOS_STORE_NAME)) {
+              db.createObjectStore(BIOS_STORE_NAME);
+            }
+          };
+          req.onsuccess = (e) => resolve(e.target.result);
+          req.onerror = (e) => reject(e.target.error || new Error('Failed to open IndexedDB.'));
+        });
+      }
+
+      async function saveFileRecordToIndexedDB(recordKey, file) {
+        try {
+          const db = await openBiosDatabase();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(BIOS_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(BIOS_STORE_NAME);
+            // Storing the File/Blob directly avoids doubling RAM via arrayBuffer() on large ISOs/CHDs
+            store.put(
+              {
+                name: file.name,
+                size: file.size,
+                type: file.type || 'application/octet-stream',
+                blob: file,
+                savedAt: Date.now()
+              },
+              recordKey
+            );
+            tx.oncomplete = () => {
+              db.close();
+              resolve(true);
+            };
+            tx.onerror = () => {
+              db.close();
+              reject(tx.error);
+            };
+          });
+        } catch (err) {
+          console.warn(`Could not persist ${recordKey} in IndexedDB:`, err);
+          return false;
+        }
+      }
+
+      async function loadFileRecordFromIndexedDB(recordKey) {
+        try {
+          const db = await openBiosDatabase();
+          return await new Promise((resolve, reject) => {
+            const tx = db.transaction(BIOS_STORE_NAME, 'readonly');
+            const store = tx.objectStore(BIOS_STORE_NAME);
+            const req = store.get(recordKey);
+            req.onsuccess = () => {
+              db.close();
+              const record = req.result;
+              const payload = record && (record.blob || record.data);
+              if (record && payload) {
+                const restoredFile = payload instanceof File
+                  ? payload
+                  : new File([payload], record.name, { type: record.type });
+                resolve(restoredFile);
+              } else {
+                resolve(null);
+              }
+            };
+            req.onerror = () => {
+              db.close();
+              reject(req.error);
+            };
+          });
+        } catch (err) {
+          console.warn(`Could not read ${recordKey} from IndexedDB:`, err);
+          return null;
+        }
+      }
+
+      async function deleteFileRecordFromIndexedDB(recordKey) {
+        try {
+          const db = await openBiosDatabase();
+          return await new Promise((resolve) => {
+            const tx = db.transaction(BIOS_STORE_NAME, 'readwrite');
+            tx.objectStore(BIOS_STORE_NAME).delete(recordKey);
+            tx.oncomplete = () => {
+              db.close();
+              resolve(true);
+            };
+            tx.onerror = () => {
+              db.close();
+              resolve(false);
+            };
+          });
+        } catch (err) {
+          return false;
+        }
+      }
+
+      async function saveBiosToIndexedDB(file) {
+        return saveFileRecordToIndexedDB(BIOS_RECORD_KEY, file);
+      }
+
+      async function loadBiosFromIndexedDB() {
+        return loadFileRecordFromIndexedDB(BIOS_RECORD_KEY);
+      }
+
+      async function deleteBiosFromIndexedDB() {
+        return deleteFileRecordFromIndexedDB(BIOS_RECORD_KEY);
+      }
+
+      function applyBiosUI(file, isPersisted) {
+        selectedBiosFile = file;
+        biosStatusTitle.textContent = `Custom BIOS: ${file.name}`;
+        biosStatusTitle.classList.add('text-emerald-400');
+        biosStatusSub.textContent = `${formatBytes(file.size)} • ${isPersisted ? 'Saved locally in browser & auto-loaded' : 'Authentic PlayStation BIOS active'}`;
+        if (isPersisted) {
+          biosSavedBadge.classList.remove('hidden');
+        } else {
+          biosSavedBadge.classList.add('hidden');
+        }
+        clearBiosBtn.classList.remove('hidden');
+      }
+
+      function resetBiosUI() {
+        selectedBiosFile = null;
+        biosFileInput.value = '';
+        biosStatusTitle.textContent = 'Using Built-in HLE BIOS';
+        biosStatusTitle.classList.remove('text-emerald-400');
+        biosSavedBadge.classList.add('hidden');
+        biosStatusSub.innerHTML = 'Works out-of-the-box, or load <span class="font-mono text-slate-300">scph1001.bin</span> / <span class="font-mono text-slate-300">scph5501.bin</span> once to save it locally in your browser.';
+        clearBiosBtn.classList.add('hidden');
+      }
+
+      // Auto-restore saved BIOS on page startup
+      loadBiosFromIndexedDB().then((restoredFile) => {
+        if (restoredFile) {
+          applyBiosUI(restoredFile, true);
+        }
+      });
+
+      // Auto-restore last saved Game Disc on page startup
+      loadFileRecordFromIndexedDB(GAME_RECORD_KEY).then((restoredGame) => {
+        if (restoredGame) {
+          handleGameFile(restoredGame, { fromStorage: true });
+        }
+      });
+
+      // ===================================================================
+      // CHEAT CODE MANAGER & BUILT-IN LIBRARY LOGIC
+      // ===================================================================
+      function getCurrentProfileKey() {
+        if (!selectedGameFile) return '__global__';
+        return selectedGameFile.name.replace(/\.[^/.]+$/, '');
+      }
+
+      function loadAllCheatProfiles() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : {};
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (err) {
+          console.warn('Failed to parse saved cheats from localStorage:', err);
+          return {};
+        }
+      }
+
+      function saveAllCheatProfiles(profiles) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+        } catch (err) {
+          showCheatToast('error', 'Could not save cheats to browser storage.');
+        }
+      }
+
+      function getCurrentCheats() {
+        const profiles = loadAllCheatProfiles();
+        const key = getCurrentProfileKey();
+        return Array.isArray(profiles[key]) ? profiles[key] : [];
+      }
+
+      function setCurrentCheats(list) {
+        const profiles = loadAllCheatProfiles();
+        const key = getCurrentProfileKey();
+        profiles[key] = list;
+        saveAllCheatProfiles(profiles);
+        updateCheatBadge();
+        renderSavedCheats();
+      }
+
+      function updateCheatBadge() {
+        const list = getCurrentCheats();
+        const enabledCount = list.filter((c) => c && c.enabled).length;
+        if (enabledCount > 0) {
+          launcherCheatBadge.textContent = String(enabledCount);
+          launcherCheatBadge.classList.remove('hidden');
+        } else {
+          launcherCheatBadge.classList.add('hidden');
+        }
+      }
+
+      function showCheatToast(type, text) {
+        cheatToast.classList.remove(
+          'hidden',
+          'bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-200',
+          'bg-red-500/10', 'border-red-500/30', 'text-red-200'
+        );
+        if (type === 'error') {
+          cheatToast.classList.add('bg-red-500/10', 'border-red-500/30', 'text-red-200');
+        } else {
+          cheatToast.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-200');
+        }
+        cheatToast.textContent = text;
+        clearTimeout(showCheatToast._timer);
+        showCheatToast._timer = setTimeout(() => {
+          cheatToast.classList.add('hidden');
+        }, 3500);
+      }
+
+      function normalizeGameSharkCode(rawText) {
+        const lines = rawText
+          .split(/[\r\n+]+/)
+          .map((line) => line.trim().toUpperCase().replace(/\s+/g, ' '))
+          .filter(Boolean);
+
+        if (lines.length === 0) {
+          return { valid: false, formatted: '', error: 'Please enter at least one GameShark code.' };
+        }
+
+        const hexLineRegex = /^[0-9A-F]{8}\s+[0-9A-F]{4}$/;
+        for (const line of lines) {
+          if (!hexLineRegex.test(line)) {
+            return {
+              valid: false,
+              formatted: lines.join('+'),
+              error: `Invalid format "${line}". Expected 8 hex + space + 4 hex (e.g., 800845C4 967F).`
+            };
+          }
+        }
+
+        return { valid: true, formatted: lines.join('+'), error: '' };
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function populatePresetDropdown() {
+        presetGameSelect.innerHTML = PRESET_CHEAT_LIBRARY.map(
+          (game) => `<option value="${escapeHtml(game.id)}">${escapeHtml(game.title)}</option>`
+        ).join('');
+      }
+
+      function autoSelectMatchingPreset() {
+        const profileName = getCurrentProfileKey().toLowerCase();
+        if (profileName === '__global__') return;
+
+        const match = PRESET_CHEAT_LIBRARY.find((entry) =>
+          entry.keywords.some((kw) => profileName.includes(kw))
+        );
+        if (match) {
+          presetGameSelect.value = match.id;
+        }
+      }
+
+      function renderPresetCheats() {
+        const selectedId = presetGameSelect.value || PRESET_CHEAT_LIBRARY[0].id;
+        const entry = PRESET_CHEAT_LIBRARY.find((g) => g.id === selectedId) || PRESET_CHEAT_LIBRARY[0];
+
+        presetCheatsList.innerHTML = entry.cheats
+          .map(
+            (item, idx) => `
+              <div class="p-2.5 rounded-xl bg-ps-surface/80 border border-ps-border flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-200 truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</p>
+                  <p class="text-[10px] font-mono text-emerald-400 truncate">${escapeHtml(item.code)}</p>
+                </div>
+                <button type="button" data-preset-idx="${idx}"
+                  class="add-single-preset-btn px-2.5 py-1 rounded-lg bg-ps-blue/25 hover:bg-ps-blue/40 border border-ps-blue/40 text-[11px] font-semibold text-blue-200 shrink-0 transition">
+                  + Add
+                </button>
+              </div>
+            `
+          )
+          .join('');
+
+        presetCheatsList.querySelectorAll('.add-single-preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-preset-idx'));
+            const cheat = entry.cheats[idx];
+            if (!cheat) return;
+            addPresetCheatItem(cheat);
+          });
+        });
+      }
+
+      function addPresetCheatItem(cheat) {
+        const list = getCurrentCheats();
+        const exists = list.some((c) => c.code === cheat.code && c.name === cheat.name);
+        if (exists) {
+          showCheatToast('success', `"${cheat.name}" is already in your profile.`);
+          return;
+        }
+        list.push({
+          id: 'ch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name: cheat.name,
+          code: cheat.code,
+          enabled: true
+        });
+        setCurrentCheats(list);
+        showCheatToast('success', `Added "${cheat.name}" to active profile.`);
+      }
+
+      function renderSavedCheats() {
+        const list = getCurrentCheats();
+        savedCheatsCount.textContent = String(list.length);
+
+        if (list.length === 0) {
+          savedCheatsList.innerHTML = `
+            <div class="p-4 rounded-xl bg-ps-surface/40 border border-dashed border-ps-border text-center text-xs text-slate-400">
+              No cheats saved for this profile yet. Pick a preset above or enter a GameShark code.
+            </div>
+          `;
+          return;
+        }
+
+        savedCheatsList.innerHTML = list
+          .map(
+            (cheat) => `
+              <div class="p-3 rounded-xl bg-ps-surface/70 border border-ps-border flex items-center justify-between gap-3">
+                <label class="flex items-center gap-3 min-w-0 cursor-pointer flex-1">
+                  <input type="checkbox" data-toggle-id="${escapeHtml(cheat.id)}" ${cheat.enabled ? 'checked' : ''}
+                    class="cheat-toggle-cb w-4 h-4 rounded accent-ps-blue shrink-0" />
+                  <div class="min-w-0">
+                    <p class="text-xs sm:text-sm font-semibold ${cheat.enabled ? 'text-white' : 'text-slate-400 line-through'} truncate">${escapeHtml(cheat.name)}</p>
+                    <p class="text-[11px] font-mono text-emerald-400 truncate">${escapeHtml(cheat.code)}</p>
+                  </div>
+                </label>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-edit-id="${escapeHtml(cheat.id)}"
+                    class="cheat-edit-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200 border border-slate-600/60">
+                    Edit
+                  </button>
+                  <button type="button" data-del-id="${escapeHtml(cheat.id)}"
+                    class="cheat-del-btn px-2 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-[11px] font-medium text-red-300 border border-red-500/30">
+                    Del
+                  </button>
+                </div>
+              </div>
+            `
+          )
+          .join('');
+
+        savedCheatsList.querySelectorAll('.cheat-toggle-cb').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const id = cb.getAttribute('data-toggle-id');
+            const updated = getCurrentCheats().map((c) =>
+              c.id === id ? { ...c, enabled: cb.checked } : c
+            );
+            setCurrentCheats(updated);
+          });
+        });
+
+        savedCheatsList.querySelectorAll('.cheat-edit-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-edit-id');
+            const target = getCurrentCheats().find((c) => c.id === id);
+            if (!target) return;
+            editingCheatId = id;
+            cheatFormTitle.textContent = 'Edit Cheat Code';
+            cancelEditCheatBtn.classList.remove('hidden');
+            cheatNameInput.value = target.name;
+            cheatCodeInput.value = target.code.split('+').join('\n');
+            cheatNameInput.focus();
+          });
+        });
+
+        savedCheatsList.querySelectorAll('.cheat-del-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-del-id');
+            const updated = getCurrentCheats().filter((c) => c.id !== id);
+            if (editingCheatId === id) resetCheatForm();
+            setCurrentCheats(updated);
+          });
+        });
+      }
+
+      function resetCheatForm() {
+        editingCheatId = null;
+        cheatFormTitle.textContent = 'Add New Cheat Code';
+        cancelEditCheatBtn.classList.add('hidden');
+        cheatNameInput.value = '';
+        cheatCodeInput.value = '';
+        cheatFormatBadge.textContent = 'Format: XXXXXXXX YYYY';
+        cheatFormatBadge.className = 'text-[11px] font-mono text-slate-400';
+      }
+
+      function openCheatsModal() {
+        const key = getCurrentProfileKey();
+        cheatProfileLabel.textContent =
+          key === '__global__'
+            ? 'Profile: Default / Global Cheat List (applies to any disc)'
+            : `Profile: ${key}`;
+        autoSelectMatchingPreset();
+        renderPresetCheats();
+        renderSavedCheats();
+        cheatsModal.classList.remove('hidden');
+      }
+
+      function closeCheatsModal() {
+        cheatsModal.classList.add('hidden');
+      }
+
+      populatePresetDropdown();
+      renderPresetCheats();
+      updateCheatBadge();
+
+      openCheatsBtn.addEventListener('click', openCheatsModal);
+      emuCheatsBtn.addEventListener('click', openCheatsModal);
+      closeCheatsBtn.addEventListener('click', closeCheatsModal);
+      cheatsModal.addEventListener('click', (e) => {
+        if (e.target === cheatsModal) closeCheatsModal();
+      });
+
+      presetGameSelect.addEventListener('change', renderPresetCheats);
+
+      addAllPresetBtn.addEventListener('click', () => {
+        const selectedId = presetGameSelect.value || PRESET_CHEAT_LIBRARY[0].id;
+        const entry = PRESET_CHEAT_LIBRARY.find((g) => g.id === selectedId);
+        if (!entry) return;
+        const list = getCurrentCheats();
+        let addedCount = 0;
+        entry.cheats.forEach((item) => {
+          if (item.code === '00000000 0000') return;
+          if (!list.some((c) => c.code === item.code && c.name === item.name)) {
+            list.push({
+              id: 'ch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              name: item.name,
+              code: item.code,
+              enabled: true
+            });
+            addedCount++;
+          }
+        });
+        setCurrentCheats(list);
+        showCheatToast(
+          'success',
+          addedCount > 0
+            ? `Added ${addedCount} cheats for ${entry.title}.`
+            : `All presets for ${entry.title} are already added.`
+        );
+      });
+
+      cheatCodeInput.addEventListener('input', () => {
+        const res = normalizeGameSharkCode(cheatCodeInput.value);
+        if (!cheatCodeInput.value.trim()) {
+          cheatFormatBadge.textContent = 'Format: XXXXXXXX YYYY';
+          cheatFormatBadge.className = 'text-[11px] font-mono text-slate-400';
+        } else if (res.valid) {
+          cheatFormatBadge.textContent = 'Valid GameShark Hex';
+          cheatFormatBadge.className = 'text-[11px] font-mono text-emerald-400';
+        } else {
+          cheatFormatBadge.textContent = 'Check Hex Format';
+          cheatFormatBadge.className = 'text-[11px] font-mono text-amber-400';
+        }
+      });
+
+      copyFormattedBtn.addEventListener('click', async () => {
+        const res = normalizeGameSharkCode(cheatCodeInput.value);
+        const textToCopy = res.formatted || cheatCodeInput.value.trim();
+        if (!textToCopy) return;
+        try {
+          await navigator.clipboard.writeText(textToCopy);
+          copyFormattedLabel.textContent = 'Copied!';
+          setTimeout(() => {
+            copyFormattedLabel.textContent = 'Copy Formatted';
+          }, 1500);
+        } catch (err) {
+          showCheatToast('error', 'Clipboard copy blocked by browser.');
+        }
+      });
+
+      cancelEditCheatBtn.addEventListener('click', resetCheatForm);
+
+      cheatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = cheatNameInput.value.trim();
+        if (!name) {
+          showCheatToast('error', 'Please enter a cheat description.');
+          return;
+        }
+        const parsed = normalizeGameSharkCode(cheatCodeInput.value);
+        if (!parsed.valid) {
+          showCheatToast('error', parsed.error);
+          return;
+        }
+
+        const list = getCurrentCheats();
+        if (editingCheatId) {
+          const updated = list.map((c) =>
+            c.id === editingCheatId ? { ...c, name, code: parsed.formatted } : c
+          );
+          setCurrentCheats(updated);
+          showCheatToast('success', `Updated "${name}".`);
+        } else {
+          list.push({
+            id: 'ch_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            name,
+            code: parsed.formatted,
+            enabled: true
+          });
+          setCurrentCheats(list);
+          showCheatToast('success', `Saved "${name}".`);
+        }
+        resetCheatForm();
+      });
+
+      exportCheatsBtn.addEventListener('click', () => {
+        const data = JSON.stringify(loadAllCheatProfiles(), null, 2);
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'epsxe_web_cheats.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      importCheatsInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const imported = JSON.parse(text);
+          if (!imported || typeof imported !== 'object') {
+            throw new Error('Invalid JSON structure.');
+          }
+          const existing = loadAllCheatProfiles();
+          const merged = { ...existing, ...imported };
+          saveAllCheatProfiles(merged);
+          updateCheatBadge();
+          renderSavedCheats();
+          showCheatToast('success', 'Cheat profiles imported successfully.');
+        } catch (err) {
+          showCheatToast('error', 'Failed to import JSON file.');
+        } finally {
+          importCheatsInput.value = '';
+        }
+      });
+
+      // ===================================================================
+      // GAME DISC & BIOS SELECTION LOGIC
+      // ===================================================================
+      async function handleGameFile(file, options = {}) {
+        if (!file) return;
+        selectedGameFile = file;
+
+        const fileName = file.name;
+        const ext = fileName.split('.').pop().toLowerCase();
+        const sizeStr = formatBytes(file.size);
+
+        gameEmptyState.classList.add('hidden');
+        gameSelectedState.classList.remove('hidden');
+        gameFileNameEl.textContent = fileName;
+        gameFileMetaEl.textContent = `${sizeStr} • ${ext.toUpperCase()} Image`;
+
+        launchBtn.disabled = false;
+        launchBtnText.textContent = 'Power On & Boot Disc';
+        updateCheatBadge();
+
+        let isPersisted = Boolean(options.fromStorage);
+        if (!options.fromStorage) {
+          isPersisted = await saveFileRecordToIndexedDB(GAME_RECORD_KEY, file);
+        }
+
+        if (isPersisted) {
+          gameSavedBadge.classList.remove('hidden');
+          clearGameBtn.classList.remove('hidden');
+          gameFileMetaEl.textContent = `${sizeStr} • ${ext.toUpperCase()} • Saved in browser`;
+        } else {
+          gameSavedBadge.classList.add('hidden');
+          clearGameBtn.classList.add('hidden');
+        }
+
+        // Helpful warnings for common PS1 disc pitfalls on mobile
+        if (ext === 'cue') {
+          showStatus(
+            'warning',
+            '<strong>Note on .CUE files:</strong> A <code class="font-mono">.cue</code> file is only a tiny track sheet. Unless bundled inside a <code class="font-mono">.zip</code> with its <code class="font-mono">.bin</code> tracks, select the main <code class="font-mono">.bin</code>, <code class="font-mono">.chd</code>, <code class="font-mono">.pbp</code>, or <code class="font-mono">.iso</code> file directly.'
+          );
+        } else if (file.size > 750 * 1024 * 1024) {
+          showStatus(
+            'warning',
+            '<strong>Large Disc File (' + sizeStr + '):</strong> On mobile phones, very large uncompressed images may hit browser memory limits. If it fails to load, try converting the game to compressed <code class="font-mono">.chd</code> format.'
+          );
+        } else {
+          hideStatus();
+        }
+      }
+
+      clearGameBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        await deleteFileRecordFromIndexedDB(GAME_RECORD_KEY);
+        selectedGameFile = null;
+        gameFileInput.value = '';
+        gameSelectedState.classList.add('hidden');
+        gameEmptyState.classList.remove('hidden');
+        gameSavedBadge.classList.add('hidden');
+        clearGameBtn.classList.add('hidden');
+        launchBtn.disabled = true;
+        launchBtnText.textContent = 'Select a Game Disc to Boot';
+        updateCheatBadge();
+        hideStatus();
+      });
+
+      // Game file input listener
+      gameFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleGameFile(e.target.files[0]);
+        }
+      });
+
+      // Drag and drop support for game disc
+      ['dragenter', 'dragover'].forEach((evtName) => {
+        gameDropzone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          gameDropzone.classList.add('drop-active');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((evtName) => {
+        gameDropzone.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          gameDropzone.classList.remove('drop-active');
+        });
+      });
+
+      gameDropzone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        if (dt && dt.files && dt.files[0]) {
+          handleGameFile(dt.files[0]);
+        }
+      });
+
+      // Handle Optional BIOS Selection & Persist in Browser IndexedDB
+      biosFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const saved = await saveBiosToIndexedDB(file);
+        applyBiosUI(file, saved);
+      });
+
+      clearBiosBtn.addEventListener('click', async () => {
+        await deleteBiosFromIndexedDB();
+        resetBiosUI();
+      });
+
+      // Modal Controls
+      function openModal() {
+        tipsModal.classList.remove('hidden');
+      }
+      function closeModal() {
+        tipsModal.classList.add('hidden');
+      }
+
+      openTipsBtn.addEventListener('click', openModal);
+      emuTipsBtn.addEventListener('click', openModal);
+      closeTipsBtn.addEventListener('click', closeModal);
+      gotItTipsBtn.addEventListener('click', closeModal);
+      tipsModal.addEventListener('click', (e) => {
+        if (e.target === tipsModal) closeModal();
+      });
+
+      // Boot PlayStation / Initialize EmulatorJS
+      launchBtn.addEventListener('click', () => {
+        if (!selectedGameFile) {
+          showStatus('error', 'Please select a PS1 game file before booting.');
+          return;
+        }
+
+        // Check basic online availability for CDN core fetch
+        if (!navigator.onLine) {
+          showStatus(
+            'error',
+            '<strong>You appear to be offline:</strong> An internet connection is required on first launch to fetch the PCSX ReARMed WebAssembly core from EmulatorJS CDN.'
+          );
+          return;
+        }
+
+        try {
+          // Clean up any previous object URLs
+          if (gameObjectUrl) URL.revokeObjectURL(gameObjectUrl);
+          if (biosObjectUrl) URL.revokeObjectURL(biosObjectUrl);
+
+          gameObjectUrl = URL.createObjectURL(selectedGameFile);
+          if (selectedBiosFile) {
+            biosObjectUrl = URL.createObjectURL(selectedBiosFile);
+          }
+
+          // Clean game title for display & save database key
+          const cleanName = selectedGameFile.name.replace(/\.[^/.]+$/, '');
+          activeGameTitle.textContent = cleanName;
+
+          // Configure global EmulatorJS variables
+          window.EJS_player = '#game';
+          window.EJS_core = 'psx';
+          window.EJS_gameName = cleanName;
+          window.EJS_gameUrl = gameObjectUrl;
+          window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+          window.EJS_startOnLoaded = true;
+          window.EJS_color = '#006FCD';
+          window.EJS_backgroundColor = '#000000';
+
+          // Optional BIOS
+          if (biosObjectUrl) {
+            window.EJS_biosUrl = biosObjectUrl;
+          }
+
+          // Pre-inject enabled cheats (both game-specific and global fallback cheats) into EmulatorJS
+          const allProfiles = loadAllCheatProfiles();
+          const gameCheats = Array.isArray(allProfiles[cleanName]) ? allProfiles[cleanName] : [];
+          const globalCheats = Array.isArray(allProfiles['__global__']) ? allProfiles['__global__'] : [];
+          const combinedEnabled = [...gameCheats, ...globalCheats].filter((c) => c && c.enabled);
+
+          if (combinedEnabled.length > 0) {
+            window.EJS_cheats = combinedEnabled.map((c) => [c.name, c.code]);
+          }
+
+          // Optional Shader / Filter
+          const chosenShader = shaderSelect.value;
+          if (chosenShader) {
+            window.EJS_defaultOptions = {
+              shader: chosenShader
+            };
+          }
+
+          // Hide loading overlay once EmulatorJS signals readiness
+          window.EJS_onGameStart = function () {
+            coreLoadingOverlay.classList.add('opacity-0');
+            setTimeout(() => {
+              coreLoadingOverlay.classList.add('hidden');
+            }, 350);
+          };
+
+          // Switch views to full-screen emulator
+          launcherView.classList.add('hidden');
+          emulatorView.classList.remove('hidden');
+          coreLoadingOverlay.classList.remove('hidden', 'opacity-0');
+          bootStatusTitle.textContent = 'Booting PlayStation Core...';
+          bootStatusDetail.textContent = `Loading "${cleanName}" (${formatBytes(selectedGameFile.size)})...`;
+
+          if (isEmbeddedIframe) {
+            bootIframeWarning.classList.remove('hidden');
+          }
+          if (selectedBiosFile) {
+            retryHleBtn.classList.remove('hidden');
+          }
+
+          // Dynamically inject EmulatorJS loader.js
+          const script = document.createElement('script');
+          script.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
+          script.async = true;
+          script.onload = function () {
+            bootStatusTitle.textContent = 'Initializing PSX WebAssembly & Disc...';
+            bootStatusDetail.textContent = 'Decompressing disc / mounting BIOS. Large ZIP files on iPad Safari may take 10–20 seconds.';
+            // Watch for EmulatorJS injecting its canvas/UI inside #game
+            const observer = new MutationObserver(() => {
+              const hasCanvas = document.querySelector('#game canvas, #game .ejs_parent');
+              if (hasCanvas) {
+                observer.disconnect();
+                setTimeout(() => {
+                  coreLoadingOverlay.classList.add('opacity-0');
+                  setTimeout(() => coreLoadingOverlay.classList.add('hidden'), 350);
+                }, 800);
+              }
+            });
+            observer.observe(document.getElementById('game'), { childList: true, subtree: true });
+          };
+          script.onerror = function () {
+            emulatorView.classList.add('hidden');
+            launcherView.classList.remove('hidden');
+            showStatus(
+              'error',
+              '<strong>Failed to load EmulatorJS Core:</strong> Could not reach <code class="font-mono">cdn.emulatorjs.org</code>. Check your internet connection or ad-blocker and try again.'
+            );
+          };
+          document.body.appendChild(script);
+
+        } catch (err) {
+          console.error('Emulator launch error:', err);
+          showStatus('error', `<strong>Launch Error:</strong> ${err.message || 'Unable to initialize game file.'}`);
+        }
+      });
+
+      // Eject / Reset to Launcher (cleanly reloads page to free WebAssembly heap)
+      resetGameBtn.addEventListener('click', () => {
+        if (gameObjectUrl) URL.revokeObjectURL(gameObjectUrl);
+        if (biosObjectUrl) URL.revokeObjectURL(biosObjectUrl);
+        window.location.reload();
+      });
+    })();
+  </script>
+</body>
+</html>
